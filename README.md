@@ -340,6 +340,70 @@ If the bar shows `{"steps": ...}` or `</tool_call>`, the model may have written 
 
 Try **“Point to the mute button.”** Opensky can mark the control on screen. It can also press the button for you. If that could cost something, it asks first. [When Opensky asks](docs/commands.md#reviewing-an-action).
 
+## Prod and dev on this fork
+
+This repository is [Johnny’s fork](https://github.com/johnnypr/opensky) of [saadkamal/opensky](https://github.com/saadkamal/opensky). Prod is the working, tested app on `main`. Dev is where work happens, on `dev`. Promotion from dev to prod is explicit. Nothing merges or publishes on its own.
+
+Keep the installed prod app as **Opensky**. Build the other copy as **Opensky Dev**. The two apps use different names, bundle IDs and settings folders, so they can sit in Applications and run at the same time. A prod update or a mistaken overwrite of `Opensky.app` is then a separate step from trying a dev build.
+
+Work on `dev`:
+
+```sh
+git clone https://github.com/johnnypr/opensky.git
+cd opensky
+git checkout dev
+node scripts/check-lockfile.js
+npm ci --ignore-scripts
+npm run check
+```
+
+On a Mac, build and install the dev app next to prod:
+
+```sh
+npm run dist:dev -- --publish never
+```
+
+Then open the disk image under `dist/` and drag **Opensky Dev** to Applications, or copy the unpacked app:
+
+```sh
+# Apple silicon
+ditto "dist/mac-arm64/Opensky Dev.app" "/Applications/Opensky Dev.app"
+# Intel
+ditto "dist/mac/Opensky Dev.app" "/Applications/Opensky Dev.app"
+open "/Applications/Opensky Dev.app"
+```
+
+`npm run pack` builds an unpacked **Opensky Dev** for inspection. `npm run dist` and `npm run pack:prod` keep the prod identity **Opensky** with ID `app.opensky.desktop`. Do not install a prod-identity build from `dev` over the working app.
+
+When `dev` is ready, promote it from a clean checkout:
+
+```sh
+git checkout dev
+git pull origin dev
+node scripts/promote-dev-to-prod.js
+```
+
+That command fetches `origin`, runs `npm run check` on `dev`, and merges `dev` into `main` with a merge commit. It does not rewrite history. Inspect local `main`, then push only when you mean to replace prod:
+
+```sh
+node scripts/promote-dev-to-prod.js --push
+```
+
+To bring in upstream fixes from Saad’s repository:
+
+```sh
+git remote add upstream https://github.com/saadkamal/opensky.git
+git fetch upstream
+git checkout main
+git merge upstream/main
+git push origin main
+git checkout dev
+git merge main
+git push origin dev
+```
+
+If `upstream` already exists, skip `git remote add`. Merge; do not rebase or force-push `main` or `dev`.
+
 ## Build from source
 
 Use Node.js 24 and npm. On Linux, install the [desktop tools](docs/linux.md) first.
@@ -360,8 +424,11 @@ npm start
 | `npm run test:gemini`          | Time a [Gemini Live request](docs/latency.md#run-it-yourself) with a simulated desktop. API charges may apply.                          |
 | `npm run smoke`                | Launch an isolated graphical test with synthetic screen data.                                                                           |
 | `npm run cli -- "request"`     | Run a text request from the [command line](docs/cli.md) without the app window.                                                         |
-| `npm run pack`                 | Build and inspect an unpacked app for this OS.                                                                                          |
-| `npm run dist`                 | Build installers and archives for your platform.                                                                                        |
+| `npm run pack`                 | Build and inspect an unpacked **Opensky Dev** app for this OS.                                                                          |
+| `npm run pack:prod`            | Build and inspect an unpacked prod **Opensky** app.                                                                                     |
+| `npm run dist`                 | Build prod installers and archives for your platform.                                                                                   |
+| `npm run dist:dev`             | Build **Opensky Dev** installers that can sit next to prod.                                                                              |
+| `npm run promote`              | After tests pass, merge `dev` into local `main`. Add `-- --push` to update `origin/main`.                                                |
 | `npm run test:local -- ollama` | [Test a local model](docs/latency.md#local-models) on the sample screenshots.                                                           |
 
 If you try Opensky on a new desktop, I’d love to hear which shortcuts worked and whether the clicks landed where you expected. [Report a bug](https://github.com/saadkamal/opensky/issues/new?template=bug.yml) or [find your way around the code](CONTRIBUTING.md).

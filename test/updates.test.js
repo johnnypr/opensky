@@ -153,6 +153,16 @@ test("an active task blocks installation even if it starts inside the confirmati
   await client.check();
   assert.ok(!events.includes("install"));
 });
+test("a packaged dev build does not check or install prod updates", async () => {
+  const { client } = fixture([true], { channel: "dev" });
+  client.schedule(true);
+  assert.equal(client.enabled, false);
+  assert.equal(client.shouldTell(undefined), false);
+  assert.equal(
+    client.canInstall({ automatic: true, version: "0.10.1" }),
+    false,
+  );
+});
 test("a source build only opens the official release page", async () => {
   let target;
   const { client, events } = fixture([true], {

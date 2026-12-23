@@ -451,3 +451,25 @@ test("set verifies the OS accepted the change", () => {
   const login = new Login({ platform: "darwin", app });
   assert.throws(() => login.set(true), /could not enable/i);
 });
+
+test("the dev app writes a separate Linux autostart entry", () => {
+  const xdg = temp();
+  const login = new Login({
+    platform: "linux",
+    channel: "dev",
+    env: {
+      XDG_CONFIG_HOME: xdg,
+      APPIMAGE: "/home/u/Apps/Opensky-Dev.AppImage",
+    },
+  });
+  login.set(true);
+  const file = path.join(xdg, "autostart", "opensky-dev.desktop");
+  const text = fs.readFileSync(file, "utf8");
+  assert.match(text, /^Name=Opensky Dev$/m);
+  assert.equal(
+    fs.existsSync(path.join(xdg, "autostart", "opensky.desktop")),
+    false,
+  );
+  login.set(false);
+  assert.equal(fs.existsSync(file), false);
+});

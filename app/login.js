@@ -66,13 +66,19 @@ class Login {
     argv = process.argv,
     defaultApp = process.defaultApp,
     home = env.HOME || os.homedir(),
+    channel = "prod",
   } = {}) {
     Object.assign(this, { app, platform, env, execPath, argv, defaultApp });
     const config =
       env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME)
         ? env.XDG_CONFIG_HOME
         : path.join(home, ".config");
-    this.file = path.join(config, "autostart", "opensky.desktop");
+    this.dev = channel === "dev";
+    this.file = path.join(
+      config,
+      "autostart",
+      this.dev ? "opensky-dev.desktop" : "opensky.desktop",
+    );
   }
   available() {
     if (this.platform === "linux") return true;
@@ -186,7 +192,7 @@ class Login {
           [
             "[Desktop Entry]",
             "Type=Application",
-            "Name=Opensky",
+            "Name=" + (this.dev ? "Opensky Dev" : "Opensky"),
             "Comment=Control your desktop by voice or text",
             this.exec(),
             "Icon=opensky",

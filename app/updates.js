@@ -125,6 +125,7 @@ class Updates {
     renamed = () => {},
     installs = installsItself,
     engine = () => require("electron-updater").autoUpdater,
+    channel = "prod",
   }) {
     Object.assign(this, {
       tr,
@@ -141,6 +142,7 @@ class Updates {
       offered,
       renamed,
       installs,
+      channel,
     });
     this.offer = null;
     this.current = app.getVersion();
@@ -149,7 +151,8 @@ class Updates {
   // asks GitHub, nothing is sent.
   schedule(choice) {
     this.close();
-    this.enabled = choice === true && this.app.isPackaged;
+    this.enabled =
+      choice === true && this.app.isPackaged && this.channel !== "dev";
     if (this.updater) this.updater.autoInstallOnAppQuit = this.enabled;
     if (!this.enabled) return;
     this.launchTimer = setTimeout(() => this.check(false), 30000);
@@ -163,7 +166,11 @@ class Updates {
     clearInterval(this.timer);
   }
   shouldTell(choice) {
-    return typeof choice !== "boolean" && this.app.isPackaged;
+    return (
+      typeof choice !== "boolean" &&
+      this.app.isPackaged &&
+      this.channel !== "dev"
+    );
   }
   // What the bar can mention when it has nothing else to say.
   propose(update) {
@@ -204,7 +211,12 @@ class Updates {
     return !!action && accepted === true;
   }
   canInstall(update) {
-    return this.app.isPackaged && update.automatic && this.installs();
+    return (
+      this.app.isPackaged &&
+      this.channel !== "dev" &&
+      update.automatic &&
+      this.installs()
+    );
   }
   // A daily check is quiet: it downloads the update and leaves an offer.
   // Someone who asks while that runs joins it instead of starting another.
