@@ -54,7 +54,7 @@
     "npmRebuild": false,
     "publish": {
       "provider": "generic",
-      "url": "https://github.com/saadkamal/opensky/releases/latest/download/",
+      "url": "https://github.com/johnnypr/opensky/releases/latest/download/",
       "publisherName": [
         "Monstar Lab Pte Ltd"
       ]

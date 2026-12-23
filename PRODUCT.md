@@ -1015,7 +1015,7 @@ Things go wrong: the internet drops, a key expires, a plan runs out. Opensky say
 
 ## Updates
 
-Opensky keeps itself up to date. Once a day it asks GitHub whether there’s a new version, downloads it in the background and installs it when you quit.
+Opensky keeps itself up to date. Once a day it asks GitHub whether there’s a new version, downloads it in the background and installs it when you quit. On this fork, prod asks [johnnypr/opensky](https://github.com/johnnypr/opensky/releases) and does not install an upstream [saadkamal/opensky](https://github.com/saadkamal/opensky) release. **Opensky Dev** does not check for or install updates.
 
 ### Rules
 

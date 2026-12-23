@@ -1,7 +1,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { translate } = require("./i18n");
-const repository = "saadkamal/opensky";
+// Prod updates come from this fork. Upstream saadkamal/opensky stays the
+// source project; its releases must not replace a tested prod install.
+const repository = "johnnypr/opensky";
 const github = "https://github.com/" + repository + "/releases";
 const catalog =
   "https://api.github.com/repos/" + repository + "/releases?per_page=30";
@@ -221,6 +223,7 @@ class Updates {
   // A daily check is quiet: it downloads the update and leaves an offer.
   // Someone who asks while that runs joins it instead of starting another.
   async check(manual = true) {
+    if (this.channel === "dev") return;
     if (this.checking) {
       if (!manual || !this.quiet) return;
       this.quiet = false;

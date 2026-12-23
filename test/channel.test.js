@@ -55,6 +55,17 @@ test("prod apply leaves Electron’s default name and settings folder alone", ()
   assert.equal(apply(app, pkg), PROD);
 });
 
+test("prod packaging publishes updates from this fork", () => {
+  assert.equal(
+    pkg.build.publish.url,
+    "https://github.com/johnnypr/opensky/releases/latest/download/",
+  );
+  assert.equal(
+    pkg.repository.url,
+    "git+https://github.com/saadkamal/opensky.git",
+  );
+});
+
 test("dev and prod builds are packed as separate apps", () => {
   assert.match(pkg.scripts.pack, /scripts\/build\.js dev --dir/);
   assert.match(pkg.scripts["dist:dev"], /scripts\/build\.js dev/);

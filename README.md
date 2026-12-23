@@ -346,6 +346,8 @@ This repository is [Johnny’s fork](https://github.com/johnnypr/opensky) of [sa
 
 Keep the installed prod app as **Opensky**. Build the other copy as **Opensky Dev**. The two apps use different names, bundle IDs and settings folders, so they can sit in Applications and run at the same time. A prod update or a mistaken overwrite of `Opensky.app` is then a separate step from trying a dev build.
 
+Prod looks only at [releases on this fork](https://github.com/johnnypr/opensky/releases). It does not install updates from [upstream saadkamal/opensky](https://github.com/saadkamal/opensky). **Opensky Dev** does not check for or install updates. Upstream remains the original project; pull its fixes with the merge steps below.
+
 Work on `dev`:
 
 ```sh
