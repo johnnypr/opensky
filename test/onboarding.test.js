@@ -397,7 +397,13 @@ test("an old Mac permission is removed once, and only for this app", async () =>
 
 test("builds from source never share an ID with the installed app", () => {
   const { build, scripts } = require("../package.json");
-  const id = /--config\.appId=(\S+)/.exec(scripts.pack)?.[1];
+  const pack = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../scripts/build.js"),
+    "utf8",
+  );
+  const id = /--config\.appId=(\S+)/.exec(pack)?.[1];
   assert(id && id !== build.appId);
+  assert.match(scripts.pack, /scripts\/build\.js dev/);
   assert(!scripts.dist.includes("appId"));
+  assert.match(scripts.dist, /scripts\/build\.js prod/);
 });

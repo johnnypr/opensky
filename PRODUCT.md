@@ -1015,7 +1015,7 @@ Things go wrong: the internet drops, a key expires, a plan runs out. Opensky say
 
 ## Updates
 
-Opensky keeps itself up to date. Once a day it asks GitHub whether there’s a new version, downloads it in the background and installs it when you quit.
+Opensky keeps itself up to date. Once a day it asks GitHub whether there’s a new version, downloads it in the background and installs it when you quit. On this fork, prod asks [johnnypr/opensky](https://github.com/johnnypr/opensky/releases) and does not install an upstream [saadkamal/opensky](https://github.com/saadkamal/opensky) release. **Opensky Dev** does not check for or install updates.
 
 ### Rules
 
@@ -1086,7 +1086,7 @@ There are four different things here, and it helps to keep them apart.
 
 ### What stays on your computer
 
-Opensky keeps these in its own folder.
+Opensky keeps these in its own folder. Prod uses the existing **Opensky** folder. **Opensky Dev** uses a separate **Opensky Dev** folder, so the two apps do not share settings or keys.
 
 | File | What’s in it |
 | --- | --- |
@@ -1210,9 +1210,11 @@ flowchart LR
 | `npm run test:voice` | [How well it hears spoken requests](docs/fast-voice.md) in a quiet and a noisy room, and what interrupts it. Needs the built speech server and a Mac’s voices | Changes to voice |
 | `npm run test:understanding` | [How well a real AI carries out everyday tasks](docs/desktop-benchmarks.md#everyday-tasks-with-a-real-ai) in stand-in apps. Uses your ChatGPT plan | Changes to what the AI is told, run by hand |
 | `npm run audit:deps` | Checks the packages we depend on | Changes to packages |
-| `npm run pack` | Builds the app on your computer, as **Opensky Dev** | Changes to packaging |
+| `npm run pack` | Builds the app on your computer as **Opensky Dev**, with its own ID and settings folder | Changes to packaging |
+| `npm run dist:dev` | Builds installable **Opensky Dev** packages that can sit next to prod | Trying a dev build beside the installed app |
+| `npm run dist` | Builds prod **Opensky** installers with the existing identity | Prod packages from `main` |
 
-Every pull request runs these on Mac, Windows and Linux. The same job builds the app and, on Mac and Windows, tries the packaged speech and AI programs. A build command that exits unsuccessfully or is killed must fail the build. The [daily report test](docs/desktop-benchmarks.md#daily-report) sends synthetic speech through Whisper and checks the resulting draft in a hidden editor. Linux builds the same pinned speech server for this test only. Linux downloads still require a separate local speech server for transcription.
+Every pull request, and every push to `main` or `dev`, runs these on Mac, Windows and Linux. The same job builds the app and, on Mac and Windows, tries the packaged speech and AI programs. A build command that exits unsuccessfully or is killed must fail the build. The [daily report test](docs/desktop-benchmarks.md#daily-report) sends synthetic speech through Whisper and checks the resulting draft in a hidden editor. Linux builds the same pinned speech server for this test only. Linux downloads still require a separate local speech server for transcription.
 
 What automated tests can’t tell us is how Opensky feels on a real computer: your microphone, your display, your apps. That’s why a report such as “I tried this on Windows 11 and it worked” is so useful.
 

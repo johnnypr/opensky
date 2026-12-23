@@ -1,7 +1,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { translate } = require("./i18n");
-const repository = "saadkamal/opensky";
+// Prod updates come from this fork. Upstream saadkamal/opensky stays the
+// source project; its releases must not replace a tested prod install.
+const repository = "johnnypr/opensky";
 const github = "https://github.com/" + repository + "/releases";
 const catalog =
   "https://api.github.com/repos/" + repository + "/releases?per_page=30";
@@ -125,6 +127,7 @@ class Updates {
     renamed = () => {},
     installs = installsItself,
     engine = () => require("electron-updater").autoUpdater,
+    channel = "prod",
   }) {
     Object.assign(this, {
       tr,
@@ -141,6 +144,7 @@ class Updates {
       offered,
       renamed,
       installs,
+      channel,
     });
     this.offer = null;
     this.current = app.getVersion();
@@ -149,7 +153,8 @@ class Updates {
   // asks GitHub, nothing is sent.
   schedule(choice) {
     this.close();
-    this.enabled = choice === true && this.app.isPackaged;
+    this.enabled =
+      choice === true && this.app.isPackaged && this.channel !== "dev";
     if (this.updater) this.updater.autoInstallOnAppQuit = this.enabled;
     if (!this.enabled) return;
     this.launchTimer = setTimeout(() => this.check(false), 30000);
@@ -163,7 +168,11 @@ class Updates {
     clearInterval(this.timer);
   }
   shouldTell(choice) {
-    return typeof choice !== "boolean" && this.app.isPackaged;
+    return (
+      typeof choice !== "boolean" &&
+      this.app.isPackaged &&
+      this.channel !== "dev"
+    );
   }
   // What the bar can mention when it has nothing else to say.
   propose(update) {
@@ -204,11 +213,17 @@ class Updates {
     return !!action && accepted === true;
   }
   canInstall(update) {
-    return this.app.isPackaged && update.automatic && this.installs();
+    return (
+      this.app.isPackaged &&
+      this.channel !== "dev" &&
+      update.automatic &&
+      this.installs()
+    );
   }
   // A daily check is quiet: it downloads the update and leaves an offer.
   // Someone who asks while that runs joins it instead of starting another.
   async check(manual = true) {
+    if (this.channel === "dev") return;
     if (this.checking) {
       if (!manual || !this.quiet) return;
       this.quiet = false;

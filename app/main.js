@@ -39,6 +39,7 @@ const {
 if (needsX11Relaunch(process.env, process.argv, process.platform))
   return relaunchX11(app);
 
+const channel = require("./channel").apply(app);
 const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
@@ -705,10 +706,11 @@ const permissionState = () =>
     undefined,
     driver.gnome,
   );
-const login = new Login({ app });
+const login = new Login({ app, channel: channel.id });
 const updates = new Updates({
   tr,
   app,
+  channel: channel.id,
   shell,
   busy: () => busy || voice,
   beforeRestart: () => stop(),

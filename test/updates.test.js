@@ -94,7 +94,7 @@ function fixture(answers, overrides = {}) {
     request: async (url) => {
       assert.match(
         url,
-        /^https:\/\/api.github.com\/repos\/saadkamal\/opensky\/releases\?/,
+        /^https:\/\/api.github.com\/repos\/johnnypr\/opensky\/releases\?/,
       );
       return Response.json([mac]);
     },
@@ -119,7 +119,7 @@ test("download and restart are separate user choices", async () => {
   assert.equal(engine.autoDownload, false);
   assert.ok(
     events.includes(
-      "https://github.com/saadkamal/opensky/releases/download/v0.10.1/",
+      "https://github.com/johnnypr/opensky/releases/download/v0.10.1/",
     ),
   );
   assert.ok(!events.includes("install"));
@@ -153,6 +153,50 @@ test("an active task blocks installation even if it starts inside the confirmati
   await client.check();
   assert.ok(!events.includes("install"));
 });
+test("a packaged dev build does not check or install prod updates", async () => {
+  let asked = false;
+  const { client, events } = fixture([true], {
+    channel: "dev",
+    request: async () => {
+      asked = true;
+      return Response.json([mac]);
+    },
+  });
+  client.schedule(true);
+  assert.equal(client.enabled, false);
+  assert.equal(client.shouldTell(undefined), false);
+  assert.equal(
+    client.canInstall({ automatic: true, version: "0.10.1" }),
+    false,
+  );
+  await client.check();
+  assert.equal(asked, false);
+  assert.deepEqual(events, []);
+});
+test("prod updates come from this fork, not upstream releases", async () => {
+  const pkg = require("../package.json");
+  assert.equal(
+    pkg.build.publish.url,
+    "https://github.com/johnnypr/opensky/releases/latest/download/",
+  );
+  assert.equal(
+    pkg.repository.url,
+    "git+https://github.com/saadkamal/opensky.git",
+  );
+  let catalog;
+  const { client } = fixture([false], {
+    request: async (url) => {
+      catalog = url;
+      return Response.json([mac]);
+    },
+  });
+  await client.check();
+  assert.match(
+    catalog,
+    /^https:\/\/api.github.com\/repos\/johnnypr\/opensky\/releases\?/,
+  );
+  assert.doesNotMatch(catalog, /saadkamal\/opensky/);
+});
 test("a source build only opens the official release page", async () => {
   let target;
   const { client, events } = fixture([true], {
@@ -168,7 +212,7 @@ test("a source build only opens the official release page", async () => {
   await client.check();
   assert.equal(
     target,
-    "https://github.com/saadkamal/opensky/releases/tag/v0.10.1",
+    "https://github.com/johnnypr/opensky/releases/tag/v0.10.1",
   );
   assert.deepEqual(events, ["View release"]);
 });
@@ -184,7 +228,7 @@ async function daily(answers = [], overrides = {}) {
   return { ...all, offers };
 }
 const address =
-  "https://github.com/saadkamal/opensky/releases/download/v0.10.1/";
+  "https://github.com/johnnypr/opensky/releases/download/v0.10.1/";
 test("a daily check downloads quietly and then offers a restart", async () => {
   const shown = [];
   const { client, events, engine, offers } = await daily([], {
@@ -238,7 +282,7 @@ test("a copy that can’t replace itself gets a link and no download", async () 
   await client.page();
   assert.equal(
     opened,
-    "https://github.com/saadkamal/opensky/releases/tag/v0.10.1",
+    "https://github.com/johnnypr/opensky/releases/tag/v0.10.1",
   );
 });
 test("Check now on a packaged copy that can’t install offers only the release page", async () => {
@@ -253,7 +297,7 @@ test("Check now on a packaged copy that can’t install offers only the release 
   await client.check();
   assert.deepEqual(events, ["View release", "View release"]);
   assert.deepEqual(opened, [
-    "https://github.com/saadkamal/opensky/releases/tag/v0.10.1",
+    "https://github.com/johnnypr/opensky/releases/tag/v0.10.1",
   ]);
   assert.equal(client.ready, undefined);
 });

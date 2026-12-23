@@ -19,7 +19,13 @@ module.exports = async ({
           "Resources",
         )
       : join(appOutDir, "resources");
-  verifyResources(root, electronPlatformName, cpu, packager.projectDir);
+  verifyResources(
+    root,
+    electronPlatformName,
+    cpu,
+    packager.projectDir,
+    packager.appInfo.productFilename,
+  );
 };
 
 // Recheck what was downloaded using the same checks as the build hook.
@@ -36,7 +42,13 @@ if (require.main === module) {
   );
 }
 
-function verifyResources(root, electronPlatformName, cpu, projectDir) {
+function verifyResources(
+  root,
+  electronPlatformName,
+  cpu,
+  projectDir,
+  productFilename = "Opensky",
+) {
   const entries = verifySources(
     join(root, "app.asar"),
     projectDir,
@@ -117,7 +129,7 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
     );
   if (electronPlatformName === "win32") {
     for (const file of [
-      join(root, "..", "Opensky.exe"),
+      join(root, "..", productFilename + ".exe"),
       binding,
       join(root, "llama", "llama-server.exe"),
       ...require("../app/whisper")
