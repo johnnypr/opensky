@@ -214,7 +214,9 @@ function windows() {
     active,
     focus,
     // The top-level window under this pixel, or null. Never a child control.
-    windowAt(point) {
+    // Keep this off `windowAt`: Guard uses that name for the async keyboard
+    // window lookup, and a null return would make `.catch` throw.
+    windowFromPoint(point) {
       if (!point || ![point.x, point.y].every(Number.isFinite)) return null;
       const hit = atPoint(point.x | 0, point.y | 0);
       const window = hit && ancestor(hit, 2);

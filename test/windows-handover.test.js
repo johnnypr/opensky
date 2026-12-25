@@ -1082,7 +1082,7 @@ function focusableEditor(desk) {
     notes: desk.displays[0].bounds,
     video: screen,
   };
-  desk.driver.windowAt = () => "video";
+  desk.driver.windowFromPoint = () => "video";
   desk.driver.focus = (window) => {
     desk.raised = window;
     desk.front = window;
@@ -1125,7 +1125,7 @@ test("a click that cannot press in the background focuses the shared window firs
 
 test("if the shared window cannot be focused, typing still pauses and sends nothing", async (t) => {
   const desk = twoScreens(t);
-  desk.driver.windowAt = () => null;
+  desk.driver.windowFromPoint = () => null;
   await desk.api.look();
   await assert.rejects(desk.api.act([type]), /Paused/);
   assert.deepEqual(desk.sent, []);
@@ -1234,6 +1234,15 @@ test("a window that Windows can't place never moves the work to the pointer's sc
     await desk.api.place();
     assert.equal(desk.api.shared(), expected, front);
   }
+});
+
+test("a sync Windows point lookup cannot crash the keyboard-window fallback", async (t) => {
+  const desk = working(t);
+  desk.driver.windowAt = () => null;
+  desk.driver.scroll = (dy) => desk.sent.push(["scroll", dy]);
+  await submit(desk, "scroll down");
+  assert.deepEqual(desk.sent, [["scroll", 600]]);
+  assert.deepEqual(ends(desk), ["done"]);
 });
 
 test("“scroll down” scrolls what's under the pointer, on either screen", async (t) => {
@@ -2448,7 +2457,7 @@ test("an AI never types into the taskbar, which would open Windows Search", asyn
       frame: focused.places.editor,
       field: { x: 10, y: 10, width: 100, height: 20, id: "draft" },
     };
-  focused.driver.windowAt = () => "editor";
+  focused.driver.windowFromPoint = () => "editor";
   focused.driver.focus = (window) => {
     focused.front = window;
     return 1;

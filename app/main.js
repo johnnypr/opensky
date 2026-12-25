@@ -534,7 +534,8 @@ const guard = new Guard({
   multiple,
   area: sharedArea,
   windowFrame,
-  windowAt: () => driver.windowAt?.(guard.signal).catch(() => null),
+  windowAt: () =>
+    Promise.resolve(driver.windowAt?.(guard.signal)).catch(() => null),
   // Without any window in view, keys can't reach one on another screen.
   anyFrame: () => {
     const frame = topFrame();
@@ -2430,7 +2431,7 @@ function sharedPoint(step, bounds) {
 }
 async function raiseShared(point, area, signal) {
   if (windows) {
-    const window = driver.windowAt?.(point);
+    const window = driver.windowFromPoint?.(point);
     const frame = window && driver.frameOf?.(window);
     if (!window || !mostlyOn(frame, area) || driver.passing?.(window))
       return false;

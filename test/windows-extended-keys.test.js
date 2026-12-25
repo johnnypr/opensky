@@ -40,6 +40,12 @@ const events = () =>
     .splice(0)
     .map((b) => ({ vk: b.readUInt16LE(8), flags: b.readUInt32LE(12) }));
 
+test("Windows hit-testing a point does not replace the keyboard window lookup", () => {
+  assert.equal(driver.windowAt, undefined);
+  assert.equal(typeof driver.windowFromPoint, "function");
+  assert.equal(driver.windowFromPoint(null), null);
+});
+
 test("the taskbar and its icons are never a window to go back to, nor one that closed", (t) => {
   let name = "";
   t.mock.method(geometry, "GetClassNameW", (window, out, size) => {
