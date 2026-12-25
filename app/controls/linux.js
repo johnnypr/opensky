@@ -225,11 +225,57 @@ def keyboard(win):
                 pending.append(child)
     return field if time.monotonic() <= until else None
 
+def window_at(cx, cy):
+    top = root
+    for _ in range(8):
+        child = top.translate_coords(root, cx, cy).child
+        if not child:
+            break
+        top = child
+    return None if top == root else top
+
+def activate(win):
+    from Xlib import X
+    from Xlib.protocol import event
+    atom = x.intern_atom('_NET_ACTIVE_WINDOW')
+    message = event.ClientMessage(
+        window=win,
+        client_type=atom,
+        data=(32, [1, X.CurrentTime, 0, 0, 0]),
+    )
+    mask = X.SubstructureRedirectMask | X.SubstructureNotifyMask
+    root.send_event(message, event_mask=mask)
+    x.flush()
+    x.sync()
+
+def raise_at(request):
+    at = request.get('at') or {}
+    cx, cy = at.get('x'), at.get('y')
+    if not all(isinstance(v, int) and abs(v) <= 1_000_000 for v in (cx, cy)):
+        return None
+    win = window_at(cx, cy)
+    if not win:
+        return None
+    pid = xproperty(win, '_NET_WM_PID', Xatom.CARDINAL)
+    if pid <= 1 or pid == os.getppid():
+        return None
+    if any('opensky' in s.casefold() for s in win.get_wm_class() or ()):
+        return None
+    geom = win.get_geometry()
+    coords = root.translate_coords(win, 0, 0)
+    frame = dict(x=int(coords.x), y=int(coords.y), width=int(geom.width), height=int(geom.height))
+    if frame['width'] <= 0 or frame['height'] <= 0:
+        return None
+    activate(win)
+    return dict(source=int(win.id), frame=frame)
+
 def main(request):
     global x, root, screen, bus
     x = display.Display()
     screen = x.screen()
     root = screen.root
+    if request.get('op') == 'raise':
+        return raise_at(request)
     owner = focused()
     if not owner:
         return None
@@ -317,6 +363,22 @@ function createAdapter({
         (!token(reply?.window) || !Array.isArray(reply.controls))
       )
         return null;
+      if (request.op === "raise") {
+        const { source, frame } = reply ?? {};
+        if (
+          !Number.isSafeInteger(source) ||
+          source <= 1 ||
+          source > 0xffffffff ||
+          !frame ||
+          ![frame.x, frame.y, frame.width, frame.height].every(
+            Number.isSafeInteger,
+          ) ||
+          frame.width <= 0 ||
+          frame.height <= 0
+        )
+          return null;
+        return { source: String(source), frame };
+      }
       return reply;
     } catch {
       // Missing bindings, a stale object, a timeout, or a cancelled command.
@@ -344,6 +406,17 @@ function createAdapter({
     return (await run({ op, window, control: expected }, signal)) === true;
   }
 
+  async function raise({ at, signal } = {}) {
+    if (
+      !at ||
+      ![at.x, at.y].every(
+        (value) => Number.isSafeInteger(value) && Math.abs(value) <= 1_000_000,
+      )
+    )
+      return null;
+    return run({ op: "raise", at: { x: at.x, y: at.y } }, signal);
+  }
+
   async function focus({ signal } = {}) {
     const reply = await run({ op: "focus" }, signal);
     const result = focusData(reply, token);
@@ -359,6 +432,7 @@ function createAdapter({
 
   return {
     focus,
+    raise,
     snapshot: ({ signal, named } = {}) =>
       run({ op: "snapshot", named }, signal),
     matches: (target) => check("matches", target),

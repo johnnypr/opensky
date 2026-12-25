@@ -134,6 +134,8 @@ function windows() {
   const send = lib.func("uint32_t SendInput(uint32_t, const void *, int)");
   const active = lib.func("void *GetForegroundWindow()");
   const focus = lib.func("int SetForegroundWindow(void *)");
+  const atPoint = lib.func("void *WindowFromPoint(int, int)");
+  const ancestor = lib.func("void *GetAncestor(void *, uint32_t)");
   const highest = lib.func("void *GetTopWindow(void *)");
   const below = lib.func("void *GetWindow(void *, uint32_t)");
   const long = lib.func("int32_t GetWindowLongW(void *, int)");
@@ -211,6 +213,15 @@ function windows() {
   return {
     active,
     focus,
+    // The top-level window under this pixel, or null. Never a child control.
+    // Keep this off `windowAt`: Guard uses that name for the async keyboard
+    // window lookup, and a null return would make `.catch` throw.
+    windowFromPoint(point) {
+      if (!point || ![point.x, point.y].every(Number.isFinite)) return null;
+      const hit = atPoint(point.x | 0, point.y | 0);
+      const window = hit && ancestor(hit, 2);
+      return window && standing(window) ? window : null;
+    },
     // The taskbar has the keyboard for a moment while it moves between apps.
     // The icons that don't fit on it open in a window of their own.
     passing: (window) =>

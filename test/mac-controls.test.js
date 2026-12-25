@@ -489,6 +489,25 @@ test("macOS never guesses which control gets the keys", (t) => {
   assert.equal(ax.focus(), null);
 });
 
+test("macOS can raise the window under a point without reading its title", (t) => {
+  const ax = fixture(t);
+  ax.app.AXFrontmost = false;
+  ax.middle = ax.button;
+  const raised = ax.raise({ at: { x: -400, y: 300 } });
+  assert.deepEqual(raised, {
+    pid: ax.app.pid,
+    frame: { x: -800, y: 0, width: 800, height: 600 },
+  });
+  assert.equal(ax.performed.at(-1)[1], "AXRaise");
+  assert.doesNotMatch(JSON.stringify(raised), /private/);
+  ax.middle = { pid: process.pid, AXWindow: { ...ax.win, pid: process.pid } };
+  assert.equal(ax.raise({ at: { x: -400, y: 300 } }), null);
+  assert.equal(ax.raise({}), null);
+  ax.trusted = false;
+  ax.middle = ax.button;
+  assert.equal(ax.raise({ at: { x: -400, y: 300 } }), null);
+});
+
 test("Mac hit tests skip Opensky windows for both a button and a background anchor", (t) => {
   const ax = fixture(t);
   const request = target(ax);

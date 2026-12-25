@@ -178,8 +178,9 @@ function createAdapter(lib) {
     { signal, at: anchor, named = false, ownWindows = [] } = {},
   ) {
     const asking = target === "focus";
+    const raising = target === "raise";
     const reading = target === null;
-    const fail = reading || asking ? null : false;
+    const fail = reading || asking || raising ? null : false;
     const previousSnapshot = saved;
     const deadline = performance.now() + (reading ? 160 : 240);
     const owned = [],
@@ -241,6 +242,37 @@ function createAdapter(lib) {
             return null;
         return copy(hit, desktop, x, y);
       }
+      function raise() {
+        if (!anchor) return null;
+        const point = hitAt(anchor.x, anchor.y);
+        if (!point || timeout(point, 0.04)) return null;
+        const win = copy(attribute, point, key("AXWindow")) || point;
+        const owner = pid(win);
+        if (owner <= 0 || owner === process.pid || timeout(win, 0.04))
+          return null;
+        const app = own(application(owner));
+        if (timeout(app, 0.04)) return null;
+        const [role, minimized, hidden, pos, size] = read(
+          win,
+          "AXRole",
+          "AXMinimized",
+          "AXHidden",
+          "AXPosition",
+          "AXSize",
+        );
+        const rect = bounds(pos, size);
+        if (
+          !rect ||
+          string(role) !== "AXWindow" ||
+          flag(minimized) ||
+          flag(hidden)
+        )
+          return null;
+        // Raising can fail on a window that still comes forward with its app.
+        perform(win, key("AXRaise"));
+        return { pid: owner, frame: { ...rect } };
+      }
+      if (raising) return raise();
       function focus() {
         // The user is in a different app. Resolve the visible window at the
         // chosen point without raising it or sending a mouse event.
@@ -502,6 +534,7 @@ function createAdapter(lib) {
     matches: (target) => run(target ?? {}, false, target ?? {}),
     press: (target) => run(target ?? {}, true, target ?? {}),
     focus: (options) => run("focus", false, options),
+    raise: (options) => run("raise", false, options),
     dispose,
   };
 }

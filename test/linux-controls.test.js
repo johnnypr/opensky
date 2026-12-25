@@ -37,6 +37,52 @@ test("Linux requires X11, a session bus and an uncancelled request", async () =>
   assert.equal(started, 1);
 });
 
+test("Linux raise asks only for a point and rejects a bad helper answer", async () => {
+  let input;
+  const exec = (file, args, options, done) => ({
+    stdin: {
+      on() {},
+      end(text) {
+        input = JSON.parse(text);
+        done(
+          null,
+          JSON.stringify({
+            source: 6291463,
+            frame: { x: 10, y: 20, width: 300, height: 200 },
+            title: "private",
+          }),
+        );
+      },
+    },
+  });
+  const driver = createAdapter({ platform, env, exec });
+  assert.deepEqual(await driver.raise({ at: { x: 40, y: 50 } }), {
+    source: "6291463",
+    frame: { x: 10, y: 20, width: 300, height: 200 },
+  });
+  assert.deepEqual(input, { op: "raise", at: { x: 40, y: 50 } });
+  assert.equal(await driver.raise({ at: { x: 1.5, y: 2 } }), null);
+  const bad = createAdapter({
+    platform,
+    env,
+    exec: (file, args, options, done) => ({
+      stdin: {
+        on() {},
+        end() {
+          done(
+            null,
+            JSON.stringify({
+              source: 1,
+              frame: { x: 0, y: 0, width: 1, height: 1 },
+            }),
+          );
+        },
+      },
+    }),
+  });
+  assert.equal(await bad.raise({ at: { x: 0, y: 0 } }), null);
+});
+
 test("Linux isolates the helper, passes labels through stdin and bounds the process", async () => {
   const controller = new AbortController();
   const control = {
