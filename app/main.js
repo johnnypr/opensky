@@ -140,7 +140,9 @@ const {
   keepFront,
   LastApp,
   settledWindow,
+  bringForward,
 } = require("./controls/front");
+const { claimFocus, mostlyOn } = require("./controls/claim");
 const { Numbers, numberCommand } = require("./controls/numbers");
 const { platformAccess } = require("./controls/platform");
 const { clickPatch, pointTarget } = require("./controls/map");
@@ -2418,6 +2420,62 @@ async function runBatch(steps, localOnly, resolveStep, checkCapture) {
 }
 const contains = ({ x, y, width, height }, point) =>
   point.x >= x && point.y >= y && point.x < x + width && point.y < y + height;
+// Pixel or DIP point on the shared screen, matching window frames.
+function sharedPoint(step, bounds) {
+  if (step?.x != null && step?.y != null) return gridPoint(bounds, step);
+  return {
+    x: Math.round(bounds.x + bounds.width / 2),
+    y: Math.round(bounds.y + bounds.height / 2),
+  };
+}
+async function raiseShared(point, area, signal) {
+  if (windows) {
+    const window = driver.windowAt?.(point);
+    const frame = window && driver.frameOf?.(window);
+    if (!window || !mostlyOn(frame, area) || driver.passing?.(window))
+      return false;
+    return !!driver.focus?.(window);
+  }
+  if (mac) {
+    const found = await guard.access.run("raise", {
+      at: point,
+    });
+    signal?.throwIfAborted();
+    if (
+      !found?.pid ||
+      !mostlyOn(found.frame, area) ||
+      found.pid === process.pid
+    )
+      return false;
+    return bringForward(found.pid) || bringForward(found.pid, true);
+  }
+  if (driver.raise) return driver.raise(point, area, signal);
+  if (driver.x11) {
+    const found = await guard.access.run("raise", { at: point });
+    signal?.throwIfAborted();
+    if (!found?.source || !mostlyOn(found.frame, area)) return false;
+    return driver.activate(found.source, signal);
+  }
+  return false;
+}
+async function takeSharedFocus(signal, check, step, bounds) {
+  if (windowOnly.active) return false;
+  const area = sharedArea();
+  const point = sharedPoint(step, bounds ?? area);
+  const pixel =
+    windows && bounds && (bounds.width !== area.width || bounds.x !== area.x)
+      ? screen.dipToScreenPoint(point)
+      : point;
+  return claimFocus({
+    raise: (at, box, abort) => raiseShared(at, box, abort),
+    otherScreen: () => guard.otherScreen(),
+    check,
+    delay,
+    signal,
+    point: windows ? pixel : point,
+    bounds: area,
+  });
+}
 // The middle of the window in use, as a step has it. Null if that isn't clear.
 async function windowMiddle(bounds) {
   const at = await guard.focused();
@@ -2540,6 +2598,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
   let background = false,
     physical = false,
     away = false,
+    claiming = false,
     // On Linux, the shared pointer is Opensky's until this step is done.
     steering = false;
   let atApp,
@@ -2553,7 +2612,13 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     // The question just closed. Its app may not have the keyboard back yet.
     if (reviewed && process.platform === "win32") await inFront(() => check());
     if (windowOnly.active) await windowOnly.verify();
-    if (split && physical && !pointed && (await guard.otherScreen()) !== away)
+    if (
+      split &&
+      physical &&
+      !pointed &&
+      !claiming &&
+      (await guard.otherScreen()) !== away
+    )
       throw Error(needsFocus);
     // Read the pointer after any pending release, then verify which window
     // owns the keyboard. Both compositor lookups can take time.
@@ -2630,7 +2695,39 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       signal.throwIfAborted();
       // On Linux there's only one pointer, and no way to press a button in a
       // window behind the one in use.
-      if (away == null || (away && linux)) throw Error(needsFocus);
+      const claim = async () => {
+        claiming = true;
+        try {
+          if (!(await takeSharedFocus(signal, check, s, bounds)))
+            throw Error(needsFocus);
+        } finally {
+          claiming = false;
+        }
+        last = await position();
+        away = !pointed && (await guard.otherScreen());
+        signal.throwIfAborted();
+        if (away == null || away) throw Error(needsFocus);
+        guard.backgroundWindow = guard.backgroundAnchor = null;
+        guard.concurrent = false;
+        background = false;
+        guard.sights.clear();
+        const frame = await guard.read();
+        signal.throwIfAborted();
+        guard.saw(frame, guard.hands());
+        await guard.observe(frame, false);
+      };
+      // On Linux there's only one pointer, and no way to press a button in a
+      // window behind the one in use.
+      if (away == null || away) {
+        const keepBackground =
+          away &&
+          !linux &&
+          a === "click" &&
+          s.x != null &&
+          !localOnly &&
+          !windowOnly.active;
+        if (!keepBackground) await claim();
+      }
       if (pointerInput && s.x == null) {
         // The AI can ask to scroll while the pointer rests on another screen.
         const middle =
@@ -2641,10 +2738,33 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         else checkPoint(last);
       }
     }
+    const claim = async () => {
+      claiming = true;
+      try {
+        if (!(await takeSharedFocus(signal, check, s, bounds)))
+          throw Error(needsFocus);
+      } finally {
+        claiming = false;
+      }
+      last = await position();
+      if (split) {
+        away = !pointed && (await guard.otherScreen());
+        signal.throwIfAborted();
+        if (away == null || away) throw Error(needsFocus);
+      } else away = false;
+      guard.backgroundWindow = guard.backgroundAnchor = null;
+      guard.concurrent = false;
+      background = false;
+      guard.sights.clear();
+      const frame = await guard.read();
+      signal.throwIfAborted();
+      guard.saw(frame, guard.hands());
+      await guard.observe(frame, false);
+    };
     if (physical && (away || guard.concurrent || guard.backgroundWindow)) {
-      if (windowOnly.active || localOnly || a !== "click" || s.x == null)
-        throw Error(needsFocus);
-      background = true;
+      if (!windowOnly.active && !localOnly && a === "click" && s.x != null)
+        background = true;
+      else await claim();
     }
     if (
       (driver.hypr && a === "open") ||
@@ -2665,13 +2785,16 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     }
     // Bind each key step before review. An earlier click may legitimately
     // select a window, but approval must never transfer to another one.
-    const target =
+    let target =
       a === "type" || a === "press"
         ? await keyboardTarget(signal, check)
         : null;
     // An AI's text there would open Windows Search.
-    if (!localOnly && a === "type" && driver.passing?.(target))
-      throw Error(needsFocus);
+    if (!localOnly && a === "type" && driver.passing?.(target)) {
+      await claim();
+      target = await keyboardTarget(signal, check);
+      if (driver.passing?.(target)) throw Error(needsFocus);
+    }
     // A redraw or wait after typing must not hand the next key to a new
     // X11 window. A click, launch or key can intentionally change focus.
     if (typedIn && target && target !== typedIn)
@@ -2711,16 +2834,38 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     const p =
       s.x != null && (a === "move" || pointerInput) && gridPoint(bounds, s);
     const shown = ownPointer && p ? showPointer(s, p, bounds) : null;
-    const before = localOnly
-      ? {}
-      : await guard.before(s, check, {
+    let before = {};
+    if (!localOnly) {
+      try {
+        before = await guard.before(s, check, {
           requireReview: !!resolveStep,
           background,
         });
+      } catch (error) {
+        if ((originals.get(error.message) || error.message) !== needsFocus)
+          throw error;
+        if (!background) throw error;
+        const held = guard.answered;
+        await claim();
+        before = await guard.before(s, check, {
+          requireReview: !!resolveStep,
+          background: false,
+          held,
+        });
+      }
+    }
     if (token !== epoch) throw Error("Cancelled");
     if (windowOnly.active && a === "click" && !before.pressed)
       throw Error(unsupported);
-    if (background && !before.pressed) throw Error(needsFocus);
+    if (background && !before.pressed) {
+      const held = guard.answered;
+      await claim();
+      before = await guard.before(s, check, {
+        requireReview: !!resolveStep,
+        background: false,
+        held,
+      });
+    }
     let arrived = false,
       still;
     // What the person does from here on isn't part of this step. `own` is what

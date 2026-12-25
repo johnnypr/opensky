@@ -320,6 +320,51 @@ function linux(env = process.env, exec = run) {
         const at = await windowAt(signal);
         return at && at.frame;
       },
+      async activate(id, signal) {
+        if (!/^[1-9]\d{0,9}$/.test(id) || Number(id) > 0xffffffff) return false;
+        await exec(
+          "xdotool",
+          ["windowactivate", "--sync", id],
+          undefined,
+          signal,
+        );
+        return (await x11Focus(signal)) === id;
+      },
+    }),
+    ...(hypr && {
+      async raise(point, bounds, signal) {
+        const data = await exec(
+          "hyprctl",
+          ["-j", "clients"],
+          undefined,
+          signal,
+        );
+        signal?.throwIfAborted();
+        let clients;
+        try {
+          clients = JSON.parse(data);
+        } catch {
+          return false;
+        }
+        if (!Array.isArray(clients) || !point) return false;
+        const found = clients.find((window) => {
+          const [x, y, width, height] = [window?.at, window?.size].flat();
+          return (
+            window?.pid !== process.pid &&
+            typeof window?.address === "string" &&
+            /^0x[1-9a-f][0-9a-f]{0,15}$/i.test(window.address) &&
+            [x, y, width, height].every(Number.isFinite) &&
+            point.x >= x &&
+            point.y >= y &&
+            point.x < x + width &&
+            point.y < y + height
+          );
+        });
+        if (!found) return false;
+        await script(giveBack(`window = "address:${found.address}"`), signal);
+        const now = await hyprWindow(signal);
+        return now?.address === found.address;
+      },
     }),
     // Electron's X11 shortcut can't reach a native Wayland client.
     approvalKeys: hypr

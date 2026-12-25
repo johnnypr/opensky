@@ -1076,6 +1076,74 @@ test("off-screen keys, unknown buttons and pointer fallbacks never reach my app"
   }
 });
 
+function focusableEditor(desk) {
+  const screen = desk.displays[1].bounds;
+  desk.places = {
+    notes: desk.displays[0].bounds,
+    video: screen,
+  };
+  desk.driver.windowAt = () => "video";
+  desk.driver.focus = (window) => {
+    desk.raised = window;
+    desk.front = window;
+    desk.frame++;
+    desk.focused = () => ({
+      window: "video",
+      frame: screen,
+      field: { ...screen, id: "script" },
+    });
+    return 1;
+  };
+  desk.driver.scroll = (dy) => desk.sent.push(["scroll", dy]);
+  desk.driver.move = () => {};
+  desk.driver.click = (point) => desk.sent.push(point);
+}
+
+test("keys and typing focus the window on the shared screen instead of pausing", async (t) => {
+  for (const step of [type, press, { action: "scroll", dy: 100 }]) {
+    const desk = twoScreens(t);
+    focusableEditor(desk);
+    await desk.api.look();
+    await desk.api.act([step]);
+    assert.equal(desk.raised, "video");
+    assert.equal(desk.front, "video");
+    assert.ok(desk.sent.length);
+    assert.equal(desk.ended[0]?.kind, undefined);
+  }
+});
+
+test("a click that cannot press in the background focuses the shared window first", async (t) => {
+  const desk = twoScreens(t);
+  focusableEditor(desk);
+  desk.press = () => "unsent";
+  await desk.api.look();
+  await desk.api.act([click]);
+  assert.equal(desk.raised, "video");
+  assert.equal(desk.pressed.length, 0);
+  assert.deepEqual(desk.sent, [{ x: -500, y: 500 }]);
+});
+
+test("if the shared window cannot be focused, typing still pauses and sends nothing", async (t) => {
+  const desk = twoScreens(t);
+  desk.driver.windowAt = () => null;
+  await desk.api.look();
+  await assert.rejects(desk.api.act([type]), /Paused/);
+  assert.deepEqual(desk.sent, []);
+});
+
+test("taking control while the shared window is being focused still pauses", async (t) => {
+  const desk = twoScreens(t);
+  focusableEditor(desk);
+  desk.driver.focus = () => {
+    desk.barFocused = true;
+    desk.front = "bar";
+    return 1;
+  };
+  await desk.api.look();
+  await assert.rejects(desk.api.act([type]), /You took control|Paused/);
+  assert.deepEqual(desk.sent, []);
+});
+
 test("a brief keystroke between voice checks reserves the keyboard until the next request", async (t) => {
   const desk = twoScreens(t);
   desk.api.workOn(1);
@@ -2369,6 +2437,26 @@ test("an AI never types into the taskbar, which would open Windows Search", asyn
   desk.front = "taskbar";
   await assert.rejects(desk.api.act([type]), /Click the window/);
   assert.deepEqual(desk.sent, []);
+  const focused = working(t);
+  focused.front = "taskbar";
+  focused.places = {
+    editor: { x: 0, y: 0, width: 1000, height: 1000 },
+  };
+  focused.focused = () =>
+    focused.front === "editor" && {
+      window: "editor",
+      frame: focused.places.editor,
+      field: { x: 10, y: 10, width: 100, height: 20, id: "draft" },
+    };
+  focused.driver.windowAt = () => "editor";
+  focused.driver.focus = (window) => {
+    focused.front = window;
+    return 1;
+  };
+  await focused.api.act([type]);
+  assert.equal(focused.front, "editor");
+  assert.equal(focused.sent.map(([, text]) => text).join(""), "hi");
+  assert.ok(focused.sent.every(([window]) => window === "editor"));
 });
 
 test("clicking the bar while still speaking isn’t a takeover", async (t) => {

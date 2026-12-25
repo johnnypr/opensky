@@ -396,3 +396,83 @@ test("Hyprland rechecks the native target after a slow final guard", async () =>
   );
   assert.deepEqual(sent, []);
 });
+test("X11 activates only a real window id and then checks the keyboard", async () => {
+  const calls = [];
+  let focus = "11\n";
+  const driver = linux({ DISPLAY: ":0" }, async (file, args) => {
+    calls.push([file, args]);
+    if (args[0] === "windowactivate") {
+      focus = "6291463\n";
+      return Buffer.from("");
+    }
+    return Buffer.from(focus);
+  });
+  const { signal } = new AbortController();
+  assert.equal(await driver.activate("6291463", signal), true);
+  assert.deepEqual(calls[0], [
+    "xdotool",
+    ["windowactivate", "--sync", "6291463"],
+  ]);
+  assert.equal(await driver.activate("0", signal), false);
+  assert.equal(await driver.activate("1; rm", signal), false);
+});
+test("Hyprland raises the client under the point and ignores Opensky", async () => {
+  const clients = [
+    {
+      pid: process.pid,
+      address: "0xaaa",
+      at: [0, 0],
+      size: [100, 100],
+      title: "Opensky",
+    },
+    {
+      pid: 42,
+      address: "0xbbb",
+      at: [10, 10],
+      size: [400, 300],
+      title: "private",
+    },
+  ];
+  let active = { pid: 7, address: "0xccc", at: [0, 0], size: [10, 10] };
+  const scripts = [];
+  const driver = linux(
+    { HYPRLAND_INSTANCE_SIGNATURE: "test", WAYLAND_DISPLAY: "wayland-1" },
+    async (file, args) => {
+      if (file === "hyprctl" && args[1] === "clients")
+        return JSON.stringify(clients);
+      if (file === "hyprctl" && args[0] === "eval") {
+        scripts.push(args[1]);
+        active = {
+          pid: 42,
+          address: "0xbbb",
+          at: [10, 10],
+          size: [400, 300],
+          xwayland: false,
+        };
+        return "ok";
+      }
+      if (file === "hyprctl" && args[1] === "activewindow")
+        return JSON.stringify(active);
+      throw Error(file);
+    },
+  );
+  const { signal } = new AbortController();
+  assert.equal(
+    await driver.raise(
+      { x: 20, y: 20 },
+      { x: 0, y: 0, width: 800, height: 600 },
+      signal,
+    ),
+    true,
+  );
+  assert.match(scripts[0], /address:0xbbb/);
+  assert.doesNotMatch(scripts[0], /private/);
+  assert.equal(
+    await driver.raise(
+      { x: 5, y: 5 },
+      { x: 0, y: 0, width: 800, height: 600 },
+      signal,
+    ),
+    false,
+  );
+});

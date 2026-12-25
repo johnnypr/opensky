@@ -650,7 +650,7 @@ class Guard {
   async before(
     step,
     check,
-    { requireReview = false, background = false } = {},
+    { requireReview = false, background = false, held = false } = {},
   ) {
     const { signal, observation, capture } = this;
     this.cached = null;
@@ -760,7 +760,7 @@ class Guard {
     // Clicking Allow, or pressing its shortcut, is the person's doing too, but
     // it changes nothing else.
     let allowed;
-    if (review && (requireReview || this.asks(step, item, kind))) {
+    if (review && !held && (requireReview || this.asks(step, item, kind))) {
       const typed = this.typed;
       const words = await this.written(app, item);
       signal.throwIfAborted();

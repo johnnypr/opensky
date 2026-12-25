@@ -247,4 +247,5 @@ module.exports = {
   frontApp,
   frontWindow,
   settledWindow,
+  bringForward,
 };
